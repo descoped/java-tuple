@@ -7,8 +7,6 @@
   [README](https://github.com/descoped/java-tuple/blob/master/README.md#install)).
 - The compatibility tests now compare against the FoundationDB Java client 8.0.1 (test scope only; it is not a
   dependency of java-tuple).
-<!-- Before the release: add "- Built on JDK <java -version, in full>; the class files are Java 17." -->
-
 
 ## 0.1.0
 
