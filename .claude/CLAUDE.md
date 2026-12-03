@@ -56,13 +56,10 @@ Efficiency choices, each covered by tests (keep them when changing the code):
   replacement (strict UTF-8 both ways; an unpaired surrogate is rejected).
 - **Readability first.** The point of the rewrite was code that can be followed against the specification: small named
   methods, codes as unsigned ints, comments that explain the format. Performance work must not undo that.
-- **Publishing.** Releases go only to Maven Central, through the Central Portal (profiles `central,sign`), from the
-  owner's machine and only with the owner's approval; CI never releases. After a release is on Maven Central, update
-  the version in the README's Install section. SNAPSHOTs go only to maven.descoped.io (Descoped's AWS CodeArtifact),
-  from CI's `snapshot` job: on a push to master, or by `workflow_dispatch` on a branch as `X.Y.Z-<branch>-SNAPSHOT`.
-  The job names the target on its command line (`-DaltSnapshotDeploymentRepository`), and the POM has no
-  `distributionManagement` at all: that is what makes a release version fail to deploy there. Never add one. No AWS
-  account ID or CodeArtifact endpoint in any public file (POM, workflow, deployed POM, CI log).
+- **Publishing.** Releases only by the owner, to Maven Central; SNAPSHOTs only from CI to maven.descoped.io. Never
+  add `<distributionManagement>`, and no AWS account ID or CodeArtifact endpoint in any public file (POM, workflow,
+  deployed POM, CI log). How: [releasing](../docs/releasing.md). Release tags are `vX.Y.Z`; the first release keeps
+  its tag `0.1.0`.
 
 ## Testing
 
