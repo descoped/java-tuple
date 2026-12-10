@@ -2,10 +2,13 @@
 
 ## 0.1.1
 
-- No change to the library: the code and the API are those of 0.1.0. You don't need to change anything.
-- SNAPSHOTs of the next version are now on `https://maven.descoped.io/` (see the
-  [README](https://github.com/descoped/java-tuple/blob/master/README.md#install)).
-- The compatibility tests now compare against the FoundationDB Java client 8.0.1 (test scope only; it is not a
+The same library as 0.1.0: no change to the code or the API, so nothing to do when upgrading.
+
+### Highlights
+
+- SNAPSHOTs of the next version are on `https://maven.descoped.io/`, for trying changes before they are released (see
+  the [README](https://github.com/descoped/java-tuple/blob/master/README.md#install)).
+- The compatibility tests compare against the FoundationDB Java client 8.0.1 (test scope only; it is not a
   dependency of java-tuple).
 
 ## 0.1.0

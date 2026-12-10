@@ -2,15 +2,13 @@ name: CI
 
 # One job on JDK 17, the baseline: every build compiles with `release 17`, so the bytecode does not depend on the
 # JDK, and 17 is the oldest runtime users have. Pull requests: build, tests, Javadoc and the JPMS consumer smoke test.
-# Pushes to master and release tags add coverage and the SonarCloud analysis (not gating). The `snapshot` job
-# publishes SNAPSHOTs to maven.descoped.io: X.Y.Z-SNAPSHOT on a push to master, X.Y.Z-<branch>-SNAPSHOT on a
-# workflow_dispatch on a branch. Releases go only to Maven Central, from the owner's machine; CI never releases
+# Pushes to master add coverage and the SonarCloud analysis (not gating). The `snapshot` job publishes X.Y.Z-SNAPSHOT
+# to maven.descoped.io from master only. Releases go only to Maven Central, by the Release workflow
 # (docs/releasing.md).
 on:
   push:
     branches: [master]
-    # Release tags are built and tested; nothing is published for them.
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    # Not on release tags: release:prepare built and tested the release, and its commits carry [skip ci]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -27,14 +25,14 @@ on:
       - '.github/workflows/claude.yml'
       - '.github/renovate.json'
       - '.gitignore'
-  # SNAPSHOTs of another branch: gh workflow run ci.yml --ref <branch>
+  # To run it by hand: on any branch it builds and tests; only on master does it publish a SNAPSHOT.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same pull request ends the run it replaces. Runs on master and branches are not cancelled, so
-# a SNAPSHOT upload never stops halfway.
+# A newer push to the same pull request ends the run it replaces. Runs on master are not cancelled, so a SNAPSHOT
+# upload never stops halfway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -76,18 +74,21 @@ jobs:
       - name: JPMS consumer smoke test
         run: src/it/consumer/run.sh
 
-  # The release plugin's release commit is one on master: the job then skips the deploy and takes no credentials.
+  # SNAPSHOTs from master only, on a push or a run by hand there (after a release, whose commits start no CI).
+  # Never from another branch, never on a pull request. A safeguard: the release plugin's commits carry [skip ci], but
+  # should a release version still be built on master (a run by hand), the job skips the deploy and takes no
+  # credentials.
   snapshot:
     name: Publish SNAPSHOTs
     needs: build
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/master')
-      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/'))
+      github.ref == 'refs/heads/master'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Two runs on one branch never interleave their uploads of maven-metadata.xml.
+    # Two runs never interleave their uploads of maven-metadata.xml.
     concurrency:
-      group: snapshot-${{ github.ref }}
+      group: snapshot
       cancel-in-progress: false
     permissions:
       id-token: write
@@ -102,18 +103,6 @@ jobs:
           java-version: '17'
           distribution: temurin
           cache: maven
-
-      # Another branch publishes X.Y.Z-<branch>-SNAPSHOT, so it never replaces master's. The branch name comes in
-      # through env and is never interpolated into the script.
-      - name: Branch version
-        if: github.ref != 'refs/heads/master'
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          version=$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)
-          name=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9.' '-')
-          ./mvnw --batch-mode --no-transfer-progress versions:set -DgenerateBackupPoms=false \
-            -DnewVersion="${version%-SNAPSHOT}-${name}-SNAPSHOT"
 
       - name: Only a SNAPSHOT
         id: version
@@ -176,7 +165,8 @@ jobs:
           XML
           # The target is named here and applies to SNAPSHOTs only: a release version has no repository and fails.
           # credentialScope strict sends the token only to the CodeArtifact origin; deployAtEnd uploads nothing
-          # unless every module built; -DskipITs keeps integration tests from running while credentials exist.
-          ./mvnw --batch-mode --no-transfer-progress -Dmaven.repository.credentialScope=strict \
+          # unless every module built; -DskipITs keeps integration tests from running while credentials exist;
+          # --update-snapshots builds on the newest SNAPSHOT of a dependency, never one a restored cache holds.
+          ./mvnw --batch-mode --no-transfer-progress --update-snapshots -Dmaven.repository.credentialScope=strict \
             -DaltSnapshotDeploymentRepository="descoped-snapshots::$url" -DdeployAtEnd=true \
             -DskipTests -DskipITs source:jar-no-fork deploy
