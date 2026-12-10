@@ -26,6 +26,36 @@ Maven:
 
 Gradle: `implementation("io.descoped.tuple:java-tuple:0.1.0")`
 
+SNAPSHOTs, for development across repositories, are on `https://maven.descoped.io/`: `X.Y.Z-SNAPSHOT`, from
+`master` only. Builds older than the newest are deleted after 14 days, so depend on `X.Y.Z-SNAPSHOT`, never on a
+timestamped build. To use one, put the `<repository>` element below in your POM's `<repositories>`, or the whole
+profile in your `~/.m2/settings.xml`:
+
+```xml
+<profiles>
+    <profile>
+        <id>descoped-snapshots-public</id>
+        <repositories>
+            <repository>
+                <id>descoped-snapshots-public</id>
+                <url>https://maven.descoped.io/</url>
+                <releases>
+                    <enabled>false</enabled>
+                </releases>
+            </repository>
+        </repositories>
+    </profile>
+</profiles>
+<!-- activeProfiles, not activeByDefault: activeByDefault turns off whenever another profile is activated with -P. -->
+<activeProfiles>
+    <activeProfile>descoped-snapshots-public</activeProfile>
+</activeProfiles>
+```
+
+Never give it the id `descoped-snapshots`: in CI that server holds the publishing token.
+
+What changed in each release: [CHANGELOG.md](CHANGELOG.md). How a release is made: [docs/releasing.md](docs/releasing.md).
+
 ## Use
 
 On the module path, require the module:

@@ -1,13 +1,15 @@
 name: CI
 
-# One job on JDK 17, the baseline: every build compiles with `release 17`, so the bytecode does not depend on the
-# JDK, and 17 is the oldest runtime users have. Pull requests: build, tests, Javadoc and the JPMS consumer smoke test.
-# Pushes to master and release tags add coverage and the SonarCloud analysis (not gating). CI publishes nothing:
-# no SNAPSHOTs (the Central Portal's monthly publishing quota is kept for releases) and never a release.
+# One job on JDK 17, the baseline in .java-version (also the POM's java.version): every build compiles with
+# `release 17`, so the bytecode does not depend on the JDK, and 17 is the oldest runtime users have. Pull requests:
+# build, tests, Javadoc and the JPMS consumer smoke test.
+# Pushes to master add coverage and the SonarCloud analysis (not gating). The `snapshot` job publishes X.Y.Z-SNAPSHOT
+# to maven.descoped.io from master only. Releases go only to Maven Central, by the Release workflow
+# (docs/releasing.md).
 on:
   push:
     branches: [master]
-    tags: ['[0-9]+.[0-9]+.[0-9]+']
+    # Not on release tags: release:prepare built and tested the release, and its commits carry [skip ci]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -24,16 +26,17 @@ on:
       - '.github/workflows/claude.yml'
       - '.github/renovate.json'
       - '.gitignore'
-  # To run it on any branch by hand.
+  # To run it by hand: on any branch it builds and tests; only on master does it publish a SNAPSHOT.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same pull request or branch ends the run it replaces.
+# A newer push to the same pull request ends the run it replaces. Runs on master are not cancelled, so a SNAPSHOT
+# upload never stops halfway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -49,7 +52,7 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: '17'
+          java-version-file: .java-version
           distribution: temurin
           cache: maven
 
@@ -71,3 +74,100 @@ jobs:
 
       - name: JPMS consumer smoke test
         run: src/it/consumer/run.sh
+
+  # SNAPSHOTs from master only, on a push or a run by hand there (after a release, whose commits start no CI).
+  # Never from another branch, never on a pull request. A safeguard: the release plugin's commits carry [skip ci], but
+  # should a release version still be built on master (a run by hand), the job skips the deploy and takes no
+  # credentials.
+  snapshot:
+    name: Publish SNAPSHOTs
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/master'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Two runs never interleave their uploads of maven-metadata.xml.
+    concurrency:
+      group: snapshot
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          java-version-file: .java-version
+          distribution: temurin
+          cache: maven
+
+      - name: Only a SNAPSHOT
+        id: version
+        run: |
+          version=$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)
+          case "$version" in
+            *-SNAPSHOT) echo "Publishing $version"; echo "snapshot=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::notice::Not a SNAPSHOT, nothing to publish: $version"; echo "snapshot=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      # Last before the deploy, so no other step runs while the role's credentials exist. They are not exported to
+      # the job's environment: only the deploy step gets them, for at most 15 minutes.
+      - id: aws
+        if: steps.version.outputs.snapshot == 'true'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.CODEARTIFACT_SNAPSHOTS_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-duration-seconds: 900
+          output-credentials: true
+          output-env-credentials: false
+
+      # The CodeArtifact token lives 15 minutes and only in this step's shell; settings.xml reads it from there. The
+      # account is the role's own and the publishing endpoint is looked up here, so neither is in a public file; both
+      # are masked in the log. The role's ARN is an organization secret.
+      - name: Deploy
+        if: steps.version.outputs.snapshot == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          AWS_REGION: eu-north-1
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$account"
+          token=$(aws codeartifact get-authorization-token --domain descoped \
+            --duration-seconds 900 --query authorizationToken --output text)
+          echo "::add-mask::$token"
+          export CODEARTIFACT_AUTH_TOKEN="$token"
+          url=$(aws codeartifact get-repository-endpoint --domain descoped --repository maven-snapshots \
+            --format maven --query repositoryEndpoint --output text)
+          origin="${url%%/maven/*}"
+          echo "::add-mask::$url"
+          echo "::add-mask::$origin"
+          export SNAPSHOTS_ORIGIN="$origin"
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <servers>
+              <server>
+                <id>descoped-snapshots</id>
+                <username>aws</username>
+                <password>${env.CODEARTIFACT_AUTH_TOKEN}</password>
+                <repositoryOrigins>
+                  <repositoryOrigin>${env.SNAPSHOTS_ORIGIN}</repositoryOrigin>
+                </repositoryOrigins>
+              </server>
+            </servers>
+          </settings>
+          XML
+          # The target is named here and applies to SNAPSHOTs only: a release version has no repository and fails.
+          # credentialScope strict sends the token only to the CodeArtifact origin; deployAtEnd uploads nothing
+          # unless every module built; -DskipITs keeps integration tests from running while credentials exist;
+          # --update-snapshots builds on the newest SNAPSHOT of a dependency, never one a restored cache holds.
+          ./mvnw --batch-mode --no-transfer-progress --update-snapshots -Dmaven.repository.credentialScope=strict \
+            -DaltSnapshotDeploymentRepository="descoped-snapshots::$url" -DdeployAtEnd=true \
+            -DskipTests -DskipITs source:jar-no-fork deploy
