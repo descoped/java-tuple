@@ -1,7 +1,8 @@
 name: CI
 
-# One job on JDK 17, the baseline: every build compiles with `release 17`, so the bytecode does not depend on the
-# JDK, and 17 is the oldest runtime users have. Pull requests: build, tests, Javadoc and the JPMS consumer smoke test.
+# One job on JDK 17, the baseline in .java-version (also the POM's java.version): every build compiles with
+# `release 17`, so the bytecode does not depend on the JDK, and 17 is the oldest runtime users have. Pull requests:
+# build, tests, Javadoc and the JPMS consumer smoke test.
 # Pushes to master add coverage and the SonarCloud analysis (not gating). The `snapshot` job publishes X.Y.Z-SNAPSHOT
 # to maven.descoped.io from master only. Releases go only to Maven Central, by the Release workflow
 # (docs/releasing.md).
@@ -51,7 +52,7 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: '17'
+          java-version-file: .java-version
           distribution: temurin
           cache: maven
 
@@ -100,7 +101,7 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: '17'
+          java-version-file: .java-version
           distribution: temurin
           cache: maven
 
