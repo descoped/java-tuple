@@ -134,11 +134,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      # The baseline JDK, so a fix is built and tested where the oldest
-      # supported users run it.
+      # The baseline JDK from .java-version, as in ci.yml, so a fix is built and
+      # tested where the oldest supported users run it.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: '17'
+          java-version-file: .java-version
           distribution: temurin
           cache: maven
 
