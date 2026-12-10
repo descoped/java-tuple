@@ -59,13 +59,14 @@ next=0.1.2-SNAPSHOT        # the development version after it
 ### 1. Prepare: version, tag
 
 ```sh
-java -version 2>&1 | head -1      # JDK 27, the release JDK
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+java -version 2>&1 | head -1      # JDK 17, the release JDK (.java-version)
 ./mvnw -B release:prepare -DreleaseVersion="${version:?}" -DdevelopmentVersion="${next:?}"
 ./mvnw release:clean
 ```
 
-It builds and tests on the JDK `java -version` shows, which must be JDK 27, the one the `Release` workflow
-builds the jars on, commits the release version, tags it `v$version`, commits the next SNAPSHOT and
+It builds and tests on the JDK `java -version` shows, which must be JDK 17 (`.java-version`), the one the `Release`
+workflow builds the jars on, commits the release version, tags it `v$version`, commits the next SNAPSHOT and
 pushes both commits and the tag to `master` (a protected `master` needs a bypass for the owner). This is the
 release's only test run: its commits carry `[skip ci]`, and CI doesn't run on tags. The next SNAPSHOT goes to
 maven.descoped.io with a run of CI by hand once the release is done (see below). `release:clean` removes the files
@@ -78,12 +79,12 @@ gh workflow run release.yml -f version="${version:?}"
 gh run watch
 ```
 
-The `Release` workflow (`.github/workflows/release.yml`) checks out the tag `v$version` and builds it on JDK 27
-with the profiles `central` and `sign`, without tests: every artifact is signed with the release signing subkey, and
-the bundle (16 files) is uploaded to the Central Portal. The job waits until the Portal has validated it, a few
-minutes, so a rejected bundle fails the run. The Portal then publishes it by itself (`autoPublish`), in 10 to 60
-minutes, with no runner waiting. Publishing is final: a version on Central can never be changed or removed. A version
-already on Central is not uploaded again.
+The `Release` workflow (`.github/workflows/release.yml`) checks out the tag `v$version` and builds it on JDK 17 (the
+tag's `.java-version`) with the profiles `central` and `sign`, without tests: every artifact is signed with the release
+signing subkey, and the bundle (16 files) is uploaded to the Central Portal. The job waits until the Portal has
+validated it, a few minutes, so a rejected bundle fails the run. The Portal then publishes it by itself
+(`autoPublish`), in 10 to 60 minutes, with no runner waiting. Publishing is final: a version on Central can never be
+changed or removed. A version already on Central is not uploaded again.
 
 ### 3. The GitHub release
 
@@ -98,7 +99,8 @@ The step `github-release` checks that `$version` is on `repo1.maven.org` and fai
 later), then publishes the GitHub release `v$version` with the section `## $version` of `CHANGELOG.md` as its notes.
 
 The build is reproducible (`project.build.outputTimestamp`): the jars are the bytes a rebuild of the tag on JDK
-27 gives.
+17 gives. The jar's manifest names only the major version (`Build-Jdk-Spec`); the exact one is in the summary of the
+`Release` run (step "The JDK").
 
 Then set the version in the README's install section to the new release, and publish the next SNAPSHOT: neither the
 release's commits nor a pull request that changes only Markdown start CI on `master`.
