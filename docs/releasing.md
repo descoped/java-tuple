@@ -59,11 +59,13 @@ next=0.1.2-SNAPSHOT        # the development version after it
 ### 1. Prepare: version, tag
 
 ```sh
+java -version 2>&1 | head -1      # JDK 27, the release JDK
 ./mvnw -B release:prepare -DreleaseVersion="${version:?}" -DdevelopmentVersion="${next:?}"
 ./mvnw release:clean
 ```
 
-It builds and tests on JDK 27, commits the release version, tags it `v$version`, commits the next SNAPSHOT and
+It builds and tests on the JDK `java -version` shows, which must be JDK 27, the one the `Release` workflow
+builds the jars on, commits the release version, tags it `v$version`, commits the next SNAPSHOT and
 pushes both commits and the tag to `master` (a protected `master` needs a bypass for the owner). This is the
 release's only test run: its commits carry `[skip ci]`, and CI doesn't run on tags. The next SNAPSHOT goes to
 maven.descoped.io with a run of CI by hand once the release is done (see below). `release:clean` removes the files
