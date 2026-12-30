@@ -255,7 +255,7 @@
                     <!-- Sources for releases (profile central) and SNAPSHOTs (CI's snapshot job). -->
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-source-plugin</artifactId>
-                    <version>3.4.0</version>
+                    <version>3.5.0</version>
                 </plugin>
                 <plugin>
                     <!-- Used by CI's snapshot job (help:evaluate, versions:set). -->
